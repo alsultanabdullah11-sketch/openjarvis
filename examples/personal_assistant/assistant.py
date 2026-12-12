@@ -22,6 +22,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -30,7 +31,10 @@ from typing import List, Optional, Tuple
 import click
 
 DEFAULT_TOOLS = ["web_search", "calculator", "get_weather", "file_read", "think"]
-NOTES_PATH = Path.home() / ".openjarvis" / "assistant_notes.json"
+NOTES_PATH = Path(
+    os.environ.get("ASSISTANT_NOTES_PATH")
+    or Path.home() / ".openjarvis" / "assistant_notes.json"
+)
 HISTORY_TURNS = 8  # how many recent exchanges to keep in the prompt
 MAX_TURN_CHARS = 2000  # trim very long past messages to keep prompts small
 

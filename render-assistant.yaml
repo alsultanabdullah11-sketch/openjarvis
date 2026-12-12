@@ -1,0 +1,28 @@
+# Render Blueprint for the personal assistant web chat
+# (examples/personal_assistant/web.py). See examples/personal_assistant/README.md.
+# On Render: New > Blueprint, pick this repository, and set the
+# Blueprint path to render-assistant.yaml.
+services:
+  - type: web
+    name: personal-assistant
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/docker/Dockerfile.assistant
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      # The password you type on the chat page. You choose it.
+      - key: ASSISTANT_PASSWORD
+        sync: false
+      # Your Anthropic API key, from console.anthropic.com.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ASSISTANT_NAME
+        value: Jarvis
+      - key: ASSISTANT_ENGINE
+        value: cloud
+      - key: ASSISTANT_MODEL
+        value: claude-sonnet-4-6
