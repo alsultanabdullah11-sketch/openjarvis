@@ -1,0 +1,84 @@
+# OpenJarvis server with three local AI models (Ollama).
+#
+#   cd deploy/docker
+#   cp .env.example .env            # then set OPENJARVIS_API_KEY
+#   docker compose -f docker-compose.three-models.yml up -d --build
+#
+# The first start downloads the models (several GB), so it can take a while.
+# Swap any model by setting MODEL_1 / MODEL_2 / MODEL_3 in .env.
+#
+# Pick a model per request with the "model" field of the OpenAI-compatible API:
+#   curl http://localhost:8000/v1/chat/completions \
+#     -H "Authorization: Bearer $OPENJARVIS_API_KEY" -H "Content-Type: application/json" \
+#     -d '{"model": "qwen2.5-coder:7b", "messages": [{"role": "user", "content": "hi"}]}'
+
+x-models: &models
+  MODEL_1: ${MODEL_1:-qwen3:8b}           # general chat / reasoning (default)
+  MODEL_2: ${MODEL_2:-qwen2.5-coder:7b}   # code
+  MODEL_3: ${MODEL_3:-llama3.2:3b}        # small and fast
+
+services:
+  ollama:
+    image: ollama/ollama:0.30.10@sha256:bfc9c6d53cc6989aa5131a6fde6b162b2802d4d337657f3253b5f69579bddeee
+    ports:
+      - "11434:11434"
+    environment:
+      # Keep all three models loadable side by side (if memory allows).
+      - OLLAMA_MAX_LOADED_MODELS=3
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  # One-shot job: downloads the three models, then exits.
+  pull-models:
+    image: ollama/ollama:0.30.10@sha256:bfc9c6d53cc6989aa5131a6fde6b162b2802d4d337657f3253b5f69579bddeee
+    environment:
+      <<: *models
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for m in "$$MODEL_1" "$$MODEL_2" "$$MODEL_3"; do
+          echo "Pulling $$m ..."
+          ollama pull "$$m"
+        done
+        ollama list
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  jarvis:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENJARVIS_ENGINE_DEFAULT=ollama
+      - OLLAMA_HOST=http://ollama:11434
+      - OPENJARVIS_API_KEY=${OPENJARVIS_API_KEY:?OPENJARVIS_API_KEY must be set (see deploy/docker/.env.example)}
+    command:
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --engine
+      - ollama
+      - --model
+      - ${MODEL_1:-qwen3:8b}
+    depends_on:
+      pull-models:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  ollama-models:
